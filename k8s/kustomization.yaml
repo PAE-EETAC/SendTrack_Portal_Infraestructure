@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sendtrack
+resources:
+  - postgres.yaml
+  - odoo.yaml
+  - pricing.yaml
+  - kong.yaml
+configMapGenerator:
+  - name: kong-routes
+    files:
+      - kong.yaml=kong-routes.yaml

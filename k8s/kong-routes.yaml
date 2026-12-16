@@ -1,0 +1,21 @@
+_format_version: "3.0"
+services:
+  - name: odoo-api
+    url: http://odoo.sendtrack.svc.cluster.local:8069
+    routes:
+      - name: odoo-api
+        paths:
+          - '~/api/(?:auth|shipments|invoices|tickets|docs|openapi\.json)(?:/|$)'
+        strip_path: false
+    plugins:
+      - name: cors
+        config:
+          origins: ["http://localhost:5000", "http://127.0.0.1:5000"]
+          methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+          headers: [Content-Type, Authorization]
+  - name: pricing
+    url: http://pricing.sendtrack.svc.cluster.local:8000
+    routes:
+      - name: pricing
+        paths: ['~/pricing(?:/|$)']
+        strip_path: true

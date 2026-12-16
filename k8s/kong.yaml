@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: kong}
+  template:
+    metadata:
+      labels: {app: kong}
+    spec:
+      containers:
+        - name: kong
+          image: kong/kong-gateway:3.14.0.0
+          ports:
+            - containerPort: 8000
+          env:
+            - {name: KONG_DATABASE, value: "off"}
+            - {name: KONG_DECLARATIVE_CONFIG, value: /config/kong.yaml}
+            - {name: KONG_PROXY_LISTEN, value: "0.0.0.0:8000"}
+            - {name: KONG_STATUS_LISTEN, value: "0.0.0.0:8100"}
+            - {name: KONG_ADMIN_LISTEN, value: "off"}
+            - {name: KONG_ADMIN_GUI_LISTEN, value: "off"}
+            - {name: KONG_NGINX_WORKER_PROCESSES, value: "1"}
+          readinessProbe:
+            httpGet: {path: /status/ready, port: 8100}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: kong-routes}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kong
+spec:
+  type: NodePort
+  selector: {app: kong}
+  ports:
+    - port: 8000
+      nodePort: 30080
