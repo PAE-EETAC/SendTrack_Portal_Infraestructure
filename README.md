@@ -132,7 +132,7 @@ Al arrancar un clúster existente se reanudan sus workloads. No se incluye un co
 | Componente | Imagen | DNS interno y puerto | Persistencia |
 | --- | --- | --- | --- |
 | Kong | `kong/kong-gateway:3.14.0.0` | `kong.sendtrack.svc.cluster.local:8000` | ConfigMap de rutas |
-| Odoo | `sendtrack-odoo:2c0c20a` | `odoo.sendtrack.svc.cluster.local:8069` | PVC `odoo-data`, 1 Gi |
+| Odoo | `sendtrack-odoo:3436882` | `odoo.sendtrack.svc.cluster.local:8069` | PVC `odoo-data`, 1 Gi |
 | Pricing | `sendtrack-pricing:0a5b612` | `pricing.sendtrack.svc.cluster.local:8000` | — |
 | PostgreSQL | `postgres:15` | `postgres.sendtrack.svc.cluster.local:5432` | PVC `postgres-data`, 2 Gi |
 
