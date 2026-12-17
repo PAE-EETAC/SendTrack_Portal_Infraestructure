@@ -19,6 +19,7 @@ spec:
             - {name: KONG_DATABASE, value: "off"}
             - {name: KONG_DECLARATIVE_CONFIG, value: /config/kong.yaml}
             - {name: KONG_PROXY_LISTEN, value: "0.0.0.0:8000"}
+            - {name: KONG_SSL, value: "off"}
             - {name: KONG_STATUS_LISTEN, value: "0.0.0.0:8100"}
             - {name: KONG_ADMIN_LISTEN, value: "off"}
             - {name: KONG_ADMIN_GUI_LISTEN, value: "off"}

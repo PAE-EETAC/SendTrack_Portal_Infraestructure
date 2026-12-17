@@ -4,6 +4,7 @@ services:
     url: http://odoo.sendtrack.svc.cluster.local:8069
     routes:
       - name: odoo-api
+        protocols: [http]
         paths:
           - '~/api/(?:auth|shipments|invoices|tickets|docs|openapi\.json)(?:/|$)'
         strip_path: false
@@ -17,5 +18,6 @@ services:
     url: http://pricing.sendtrack.svc.cluster.local:8000
     routes:
       - name: pricing
+        protocols: [http]
         paths: ['~/pricing(?:/|$)']
         strip_path: true

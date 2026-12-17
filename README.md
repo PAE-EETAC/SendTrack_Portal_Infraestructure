@@ -1,135 +1,74 @@
 # SendTrack Portal Infrastructure
 
-Configuración del despliegue local del portal SendTrack sobre K3s mediante k3d. El repositorio reúne los manifiestos de PostgreSQL, Odoo, pricing y Kong, su composición con Kustomize y la configuración de sincronización con Argo CD.
+Este repositorio contiene el despliegue local de SendTrack sobre Kubernetes. El flujo usa k3d con K3s, Argo CD como reconciliador GitOps y Kong como entrada HTTP. Los servicios desplegados son PostgreSQL, Odoo con los módulos SendTrack, Pricing y Kong.
+
+## Arquitectura local
+
+```text
+navegador o frontend
+        |
+        | http://127.0.0.1:8080
+        v
+      Kong
+      |  \
+      |   \-- /pricing/* -> Pricing :8000
+      \------ /api/* ----> Odoo :8069 -> PostgreSQL :5432
+```
+
+El clúster `sendtrack` tiene un servidor K3s y usa el almacenamiento `local-path` para los volúmenes de PostgreSQL y Odoo. Kong publica el NodePort 30080, expuesto por k3d como `127.0.0.1:8080`. Argo CD se expone en `127.0.0.1:8443` mediante el NodePort 30443.
+
+El repositorio de infraestructura solo contiene manifiestos y scripts. La imagen de Odoo se construye con el repositorio `PAE-EETAC/SendTrack-Odoo-Addons`. La imagen de Pricing se construye con `PAE-EETAC/SendTrack-Pricing-Service`. Las etiquetas de imagen incluyen el commit que se empaqueta. Odoo y Pricing usan `imagePullPolicy: Never`, por lo que las imágenes se importan en el nodo k3d antes de sincronizar Argo CD.
+
+## Arranque completo en Windows
+
+Requisitos previos
+
+- Docker Desktop con el motor Linux activo.
+- Git y PowerShell.
+- Los repositorios de Pricing, Odoo y este repositorio dentro de la misma carpeta `PAE`.
+
+Desde la raíz de este repositorio ejecuta
+
+```powershell
+.\start.ps1
+```
+
+El script descarga `k3d.exe` v5.9.0 si falta y verifica su SHA-256, crea o arranca el clúster, prepara el namespace `sendtrack`, conserva el Secret `odoo-local` si ya existe, instala Argo CD v3.6.7, construye las imágenes desde los commits indicados en los YAML, las importa en k3d, aplica la Application de Argo CD y espera a que quede `Synced` y `Healthy`. Al final ejecuta las pruebas HTTP.
+
+El script deja el clúster y los servicios arrancados. Para detener el clúster conservando sus volúmenes usa `k3d cluster stop sendtrack`. Para volver a arrancarlo usa `k3d cluster start sendtrack` y ejecuta `.\start.ps1`.
+
+## Verificación manual
+
+```powershell
+kubectl --context k3d-sendtrack get pods -n sendtrack
+kubectl --context k3d-sendtrack -n argocd get application sendtrack
+.\test.ps1
+```
+
+Las rutas de prueba son `GET /pricing/health`, `POST /pricing/shipment-prices/quotes` y `GET /api/openapi.json`, todas a través de `http://127.0.0.1:8080`.
+
+La interfaz de Argo CD está en `https://127.0.0.1:8443`. La instalación local utiliza el certificado interno de Argo CD, por lo que el navegador mostrará un aviso de certificado. La contraseña inicial se obtiene con
+
+```powershell
+kubectl --context k3d-sendtrack -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | %{ [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
+```
+
+El usuario es `admin`.
 
 ## Estructura
 
-```text
-bootstrap/
-  cluster.yaml          Configuración del clúster k3d
-  application.yaml      Application de Argo CD
-  argocd-web.yaml        Service NodePort para Argo CD
-images/
-  odoo.Dockerfile        Imagen de Odoo con los módulos de SendTrack
-k8s/
-  kustomization.yaml    Composición de recursos y generación de configuración
-  postgres.yaml         PostgreSQL: Deployment, Service y PVC
-  odoo.yaml             Odoo: Deployment, Service y PVC
-  pricing.yaml          Pricing: Deployment y Service
-  kong.yaml             Kong: Deployment y Service NodePort
-  kong-routes.yaml      Configuración declarativa de rutas de Kong
-scripts/
-  prepare-secret.py     Creación del Secret local de Odoo y PostgreSQL
-```
+- `bootstrap/cluster.yaml` define el clúster k3d.
+- `bootstrap/application.yaml` registra la Application de Argo CD.
+- `bootstrap/argocd-web.yaml` publica el panel de Argo CD.
+- `k8s/` contiene los Deployments, Services, PVC y la configuración declarativa de Kong.
+- `images/odoo.Dockerfile` empaqueta los módulos de Odoo.
+- `scripts/prepare-secret.ps1` crea las credenciales locales de Odoo una sola vez.
+- `scripts/build-images.ps1` empaqueta e importa las imágenes locales.
+- `start.ps1` coordina el arranque completo.
+- `test.ps1` prueba las rutas públicas de Kong.
 
-## Clúster local
+## Persistencia y credenciales
 
-`bootstrap/cluster.yaml` define el clúster `sendtrack` con un nodo servidor y sin nodos agentes, utilizando la imagen `rancher/k3s:v1.36.6-k3s1`. Desactiva Traefik, ServiceLB y metrics-server.
+Los datos de PostgreSQL y Odoo se guardan en PVC locales. Argo CD tiene configurado `Prune=false,Delete=false` para esos PVC. El Secret `odoo-local` se crea en el clúster y no se guarda en Git. El script de preparación conserva el Secret cuando ya existe.
 
-| Acceso en el equipo anfitrión | Destino |
-| --- | --- |
-| `127.0.0.1:6550` | API de Kubernetes |
-| `127.0.0.1:8080` | NodePort `30080` de Kong, a través del balanceador de k3d |
-| `127.0.0.1:8443` | NodePort `30443` de Argo CD, a través del balanceador de k3d |
-
-La configuración actualiza el kubeconfig, pero no cambia el contexto activo (`switchCurrentContext: false`). Las operaciones sobre este entorno deben utilizar el contexto `k3d-sendtrack`.
-
-## Recursos de aplicación
-
-`k8s/kustomization.yaml` compone los recursos en el namespace `sendtrack`. Cada Deployment declara una réplica y un contenedor por pod.
-
-| Componente | Imagen | Service / puerto | Persistencia | Readiness |
-| --- | --- | --- | --- | --- |
-| PostgreSQL | `postgres:15` | `postgres:5432` | PVC `postgres-data`, 2 Gi | `pg_isready` |
-| Odoo | `sendtrack-odoo:2c0c20a` | `odoo:8069` | PVC `odoo-data`, 1 Gi | `/api/openapi.json` |
-| Pricing | `sendtrack-pricing:0a5b612` | `pricing:8000` | — | `/health` |
-| Kong | `kong/kong-gateway:3.14.0.0` | `kong:8000`, NodePort `30080` | — | `/status/ready` en `8100` |
-
-Los Services de PostgreSQL, Odoo y pricing son internos. Kong constituye la entrada HTTP del despliegue. Odoo y PostgreSQL usan la estrategia `Recreate`; sus actualizaciones pueden interrumpir el servicio. Los PVC incluyen las opciones de Argo CD `Prune=false,Delete=false` para conservarlos durante operaciones de poda o eliminación gestionadas por Argo CD.
-
-### Odoo y PostgreSQL
-
-`images/odoo.Dockerfile` parte de `odoo:19.0`, instala las dependencias de `requirements.txt` y copia los módulos `sendtrack_api` y `logistics_companies` a `/mnt/extra-addons`. Su contexto de construcción debe ser el repositorio `SendTrack-Odoo-Addons`.
-
-El Deployment de Odoo inicializa ambos módulos en la base `odoo`, utiliza `postgres` como host y `odoo` como usuario. La contraseña compartida se obtiene del Secret `odoo-local`. La configuración de Odoo se monta desde ese mismo Secret en `/etc/odoo/odoo.conf`.
-
-Los datos de Odoo se montan en `/var/lib/odoo`. PostgreSQL monta su volumen en `/var/lib/postgresql/data` y utiliza el subdirectorio `pgdata` como `PGDATA`.
-
-### Kong y rutas
-
-Kong funciona en modo DB-less, con las interfaces de administración desactivadas. Kustomize genera el ConfigMap `kong-routes` a partir de `k8s/kong-routes.yaml`, añade el hash de contenido al nombre y actualiza la referencia del Deployment. El archivo se monta como `/config/kong.yaml`.
-
-| Ruta de entrada | Destino | Tratamiento del prefijo |
-| --- | --- | --- |
-| `/api/auth`, `/api/shipments`, `/api/invoices`, `/api/tickets`, `/api/docs`, `/api/openapi.json` | `odoo.sendtrack.svc.cluster.local:8069` | Conserva `/api` |
-| `/pricing` | `pricing.sendtrack.svc.cluster.local:8000` | Elimina `/pricing` |
-
-La ruta de Odoo incluye CORS para `http://localhost:5000` y `http://127.0.0.1:5000`. La configuración no expone toda la interfaz web de Odoo.
-
-## Secret local
-
-`scripts/prepare-secret.py` requiere Python 3 y `kubectl` disponible en el PATH, sin dependencias Python adicionales. Opera sobre el contexto `k3d-sendtrack`, el namespace `sendtrack` y el Secret `odoo-local`.
-
-Si el Secret ya existe, lo conserva sin modificaciones. En caso contrario, genera tres valores aleatorios independientes de 32 bytes codificados en Base64 y crea:
-
-- `db-password`: contraseña compartida por Odoo y PostgreSQL.
-- `odoo.conf`: configuración con `addons_path`, `data_dir`, filtro de base `^odoo$`, listado de bases desactivado, contraseña de administración y secreto JWT.
-
-El objeto se envía como JSON a `kubectl create -f -` por la entrada estándar. Las credenciales no se imprimen ni se guardan en archivos locales. El script requiere que el clúster y el namespace existan; no valida ni completa un Secret previo.
-
-Desde la raíz del repositorio:
-
-```bash
-python3 scripts/prepare-secret.py
-```
-
-En Windows puede utilizarse `py -3 scripts/prepare-secret.py`.
-
-## Sincronización con Argo CD
-
-`bootstrap/application.yaml` declara la Application `sendtrack` en el namespace `argocd`. Lee la rama `main` de este repositorio, procesa el directorio `k8s/` y despliega en el namespace `sendtrack` del mismo clúster.
-
-La sincronización automática habilita:
-
-- `prune: true`: elimina recursos gestionados retirados de Git, salvo las excepciones configuradas.
-- `selfHeal: true`: reconcilia cambios del clúster que diverjan del estado declarado.
-- Hasta cinco reintentos de sincronización fallida.
-
-Argo CD debe estar instalado previamente y disponer de acceso al repositorio HTTPS. `bootstrap/argocd-web.yaml` solo expone su servidor existente mediante NodePort; no instala Argo CD. El namespace `sendtrack` también debe crearse previamente: la Application no configura `CreateNamespace=true` y Kustomize no incluye un recurso Namespace.
-
-Los cambios locales deben publicarse en `main` para que Argo CD los sincronice.
-
-## Preparación del entorno
-
-El repositorio no incluye un instalador completo. El orden de preparación es:
-
-1. Disponer de Docker, k3d, kubectl y Python 3. La etiqueta de K3s configurada debe estar disponible y ser compatible con k3d.
-2. Crear el clúster utilizando `bootstrap/cluster.yaml` como configuración de k3d.
-3. Crear el namespace `sendtrack` y ejecutar `scripts/prepare-secret.py`.
-4. Construir e importar en k3d las imágenes `sendtrack-odoo:2c0c20a` y `sendtrack-pricing:0a5b612`. Ambos Deployments utilizan `imagePullPolicy: Never`, por lo que las imágenes deben existir en el nodo. El código y la receta de construcción de pricing se obtienen fuera de este repositorio.
-5. Instalar Argo CD, configurar su acceso a Git y aplicar su Application y el Service de acceso web. Como alternativa sin Argo CD, aplicar la composición con `kubectl --context k3d-sendtrack apply -k k8s/`.
-6. Comprobar la disponibilidad de los cuatro Deployments, el enlace de los PVC y las rutas de Kong.
-
-`bootstrap/cluster.yaml` es configuración de k3d. `k8s/kong-routes.yaml` es configuración de Kong. No deben aplicarse como recursos Kubernetes individuales. El punto de entrada para los recursos de aplicación es la composición Kustomize de `k8s/`.
-
-## Operación
-
-```bash
-kubectl --context k3d-sendtrack -n sendtrack get deployments,pods,services,pvc
-kubectl --context k3d-sendtrack -n sendtrack get events --sort-by=.metadata.creationTimestamp
-kubectl --context k3d-sendtrack -n argocd get application sendtrack
-kubectl --context k3d-sendtrack -n argocd describe application sendtrack
-```
-
-Para inspeccionar un pod, sustituir `NOMBRE_DEL_POD` por su nombre:
-
-```bash
-kubectl --context k3d-sendtrack -n sendtrack describe pod NOMBRE_DEL_POD
-kubectl --context k3d-sendtrack -n sendtrack logs NOMBRE_DEL_POD --tail=100
-```
-
-Los fallos de arranque más relacionados con esta configuración son imágenes locales ausentes (`ErrImageNeverPull`), el Secret `odoo-local` ausente o incompleto y PVC pendientes de almacenamiento. Un pod `Running` con `READY 0/1` todavía no supera su comprobación de disponibilidad.
-
-## Alcance
-
-El despliegue cubre PostgreSQL, Odoo, pricing y Kong en un entorno local de un único nodo. No incluye frontend, Kafka, Receiver ni planificador de rutas. Tampoco incorpora construcción automática de imágenes, instalación de Argo CD, copias de seguridad ni alta disponibilidad. Los manifiestos no establecen reservas o límites de CPU y memoria.
+El repositorio de backend legado no forma parte de este despliegue. El frontend se conecta al punto de entrada de Kong mediante `API_URL`, y Pricing se consume bajo el prefijo `/pricing`.
