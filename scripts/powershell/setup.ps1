@@ -1,5 +1,6 @@
 param([switch]$ToolsOnly)
 . "$PSScriptRoot/common.ps1"
+if ($env:OS -ne 'Windows_NT') { throw 'En Linux usa scripts/bash/setup.sh.' }
 if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
     throw 'Este instalador utiliza los binarios Windows x86-64. En Linux usa scripts/bash/setup.sh.'
 }

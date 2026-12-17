@@ -12,9 +12,12 @@ Get-Content (Join-Path $RepoRoot 'bootstrap/versions.env') | ForEach-Object {
 }
 
 function Invoke-CheckedCommand {
-    param([string]$Executable)
-    & $Executable @args
-    if ($LASTEXITCODE -ne 0) { throw "$Executable ha terminado con codigo $LASTEXITCODE." }
+    # Sin parametros con nombre: -e de git no debe confundirse con un
+    # parametro abreviado del wrapper de PowerShell.
+    $commandName = [string]$args[0]
+    $commandArguments = @($args | Select-Object -Skip 1)
+    & $commandName @commandArguments
+    if ($LASTEXITCODE -ne 0) { throw "$commandName ha terminado con codigo $LASTEXITCODE." }
 }
 
 function Invoke-Kube {

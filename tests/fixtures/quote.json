@@ -1,0 +1,8 @@
+{
+  "request": {
+    "weight_kg": 2.5,
+    "origin": "Barcelona",
+    "destination": "Madrid"
+  },
+  "expected_price": 11.5
+}

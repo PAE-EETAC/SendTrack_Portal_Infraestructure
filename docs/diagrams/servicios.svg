@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1090" viewBox="0 0 1600 1090">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#526381"/></marker>
+  </defs>
+  <rect width="1600" height="1090" fill="#f5f7fb"/>
+  <g font-family="DejaVu Sans, sans-serif">
+    <text x="70" y="65" fill="#172b4d" font-size="34" font-weight="bold">SendTrack · servicios en Kubernetes</text>
+    <text x="70" y="100" fill="#526381" font-size="19">Diseño previsto · 1 réplica y 1 contenedor por pod · namespace sendtrack</text>
+    <rect x="540" y="130" width="520" height="62" rx="18" fill="#172b4d"/>
+    <text x="800" y="169" text-anchor="middle" fill="white" font-size="22">Entrada HTTP · 127.0.0.1:8080</text>
+    <rect x="50" y="235" width="1500" height="730" rx="26" fill="white" stroke="#b6c7df" stroke-width="2"/>
+    <text x="85" y="275" fill="#315d9f" font-size="20" font-weight="bold">CLÚSTER sendtrack</text>
+    <text x="1510" y="275" text-anchor="end" fill="#526381" font-size="17">Nodo observado: 172.25.0.2 · K3s</text>
+    <path d="M800 192 V330" fill="none" stroke="#526381" stroke-width="3" marker-end="url(#arrow)"/>
+    <polygon points="792,321 808,321 800,334" fill="#526381"/>
+    <rect x="608" y="291" width="384" height="28" rx="8" fill="white"/>
+    <text x="800" y="312" text-anchor="middle" fill="#526381" font-size="17">172.25.0.2:30080 → Service :8000</text>
+    <rect x="555" y="335" width="490" height="145" rx="18" fill="#edf4ff" stroke="#5d8ed5" stroke-width="2"/>
+    <text x="585" y="374" fill="#214b86" font-size="25" font-weight="bold">Kong</text>
+    <text x="585" y="401" fill="#526381" font-size="17">Gateway HTTP · puerto del pod 8000</text>
+    <text x="585" y="432" fill="#172b4d" font-size="16">kong.sendtrack.svc.cluster.local:8000</text>
+    <text x="585" y="459" fill="#526381" font-size="16">IP Service / Pod: por asignar</text>
+    <path d="M650 480 V515 H370 V565" fill="none" stroke="#526381" stroke-width="3" marker-end="url(#arrow)"/>
+    <polygon points="362,555 378,555 370,569" fill="#526381"/>
+    <text x="430" y="548" fill="#526381" font-size="17">/api/... · HTTP · TCP 8069</text>
+    <path d="M950 480 V515 H1230 V565" fill="none" stroke="#526381" stroke-width="3" marker-end="url(#arrow)"/>
+    <polygon points="1222,555 1238,555 1230,569" fill="#526381"/>
+    <text x="965" y="548" fill="#526381" font-size="17">/pricing/... · HTTP · TCP 8000</text>
+    <rect x="105" y="570" width="530" height="145" rx="18" fill="#f2eeff" stroke="#9b80d3" stroke-width="2"/>
+    <text x="135" y="608" fill="#654493" font-size="25" font-weight="bold">Odoo · API SendTrack</text>
+    <text x="135" y="636" fill="#526381" font-size="17">sendtrack_api + logistics_companies · pod :8069</text>
+    <text x="135" y="666" fill="#172b4d" font-size="16">odoo.sendtrack.svc.cluster.local:8069</text>
+    <text x="135" y="693" fill="#526381" font-size="16">IP Service / Pod: por asignar</text>
+    <rect x="965" y="570" width="530" height="145" rx="18" fill="#eaf8f3" stroke="#68ad94" stroke-width="2"/>
+    <text x="995" y="608" fill="#276b55" font-size="25" font-weight="bold">Pricing</text>
+    <text x="995" y="636" fill="#526381" font-size="17">Cálculo de precios · puerto del pod 8000</text>
+    <text x="995" y="666" fill="#172b4d" font-size="16">pricing.sendtrack.svc.cluster.local:8000</text>
+    <text x="995" y="693" fill="#526381" font-size="16">IP Service / Pod: por asignar</text>
+    <path d="M370 715 V795" fill="none" stroke="#526381" stroke-width="3" marker-end="url(#arrow)"/>
+    <polygon points="362,785 378,785 370,799" fill="#526381"/>
+    <rect x="390" y="737" width="254" height="30" fill="white"/>
+    <text x="402" y="759" fill="#526381" font-size="17">PostgreSQL · TCP 5432</text>
+    <rect x="105" y="800" width="530" height="135" rx="18" fill="#fff4e5" stroke="#d7a051" stroke-width="2"/>
+    <text x="135" y="837" fill="#8c5c17" font-size="25" font-weight="bold">PostgreSQL</text>
+    <text x="135" y="865" fill="#526381" font-size="17">Base de datos odoo · puerto del pod 5432</text>
+    <text x="135" y="893" fill="#172b4d" font-size="16">postgres.sendtrack.svc.cluster.local:5432</text>
+    <text x="135" y="920" fill="#526381" font-size="16">IP Service / Pod: por asignar</text>
+    <text x="965" y="815" fill="#526381" font-size="17">Kong y PostgreSQL: componentes de soporte.</text>
+    <text x="965" y="846" fill="#526381" font-size="17">Las IP de aplicación se asignan al desplegar.</text>
+    <text x="70" y="1010" fill="#172b4d" font-size="18">Estado consultado el 17/12/2026: los recursos de aplicación todavía no están desplegados.</text>
+    <text x="70" y="1043" fill="#526381" font-size="17">Kubernetes asignará las IP de Services y pods. La IP observada del nodo puede cambiar al recrear el clúster.</text>
+  </g>
+</svg>

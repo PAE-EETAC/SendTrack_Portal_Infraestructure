@@ -1,74 +1,211 @@
 # SendTrack Portal Infrastructure
 
-Este repositorio contiene el despliegue local de SendTrack sobre Kubernetes. El flujo usa k3d con K3s, Argo CD como reconciliador GitOps y Kong como entrada HTTP. Los servicios desplegados son PostgreSQL, Odoo con los módulos SendTrack, Pricing y Kong.
+Despliegue local de SendTrack en Kubernetes con k3d/K3s, Kustomize, Argo CD y Kong. Los recursos de aplicación son PostgreSQL, Odoo con los módulos SendTrack, Pricing y Kong. Los scripts de Windows y Linux implementan el mismo flujo y utilizan siempre el contexto `k3d-sendtrack`.
 
-## Arquitectura local
+## Organización
 
 ```text
-navegador o frontend
-        |
-        | http://127.0.0.1:8080
-        v
-      Kong
-      |  \
-      |   \-- /pricing/* -> Pricing :8000
-      \------ /api/* ----> Odoo :8069 -> PostgreSQL :5432
+bootstrap/
+  k3d/cluster.yaml            Nodo K3s y publicación de puertos
+  argocd/application.yaml     Sincronización de main, directorio k8s/
+  argocd/service.yaml         Acceso local al servidor Argo CD
+  versions.env               Versiones de k3d, kubectl y Argo CD
+images/
+  odoo/Dockerfile             Imagen de Odoo con los módulos del proyecto
+k8s/
+  kustomization.yaml         Composición de la aplicación en sendtrack
+  kong/resources.yaml        Deployment y Service NodePort
+  kong/routes.yaml           Rutas DB-less de Kong
+  odoo/resources.yaml        Deployment, Service y PVC
+  postgres/resources.yaml    Deployment, Service y PVC
+  pricing/resources.yaml     Deployment y Service
+scripts/
+  bash/                      Herramientas y despliegue para Linux
+  powershell/                Herramientas y despliegue para Windows
+  # En ambas carpetas: common, setup, cluster, prepare-secret,
+  # build-images y start, con extensión .sh o .ps1
+tests/
+  bash/test.sh               Pruebas contra el clúster (Linux)
+  powershell/test.ps1         Pruebas contra el clúster (Windows)
+  fixtures/quote.json        Petición y precio esperado de Pricing
+  offline/                   Pruebas de scripts con comandos simulados
+docs/
+  diagrams/                  Diagrama de los servicios y sus puertos
 ```
 
-El clúster `sendtrack` tiene un servidor K3s y usa el almacenamiento `local-path` para los volúmenes de PostgreSQL y Odoo. Kong publica el NodePort 30080, expuesto por k3d como `127.0.0.1:8080`. Argo CD se expone en `127.0.0.1:8443` mediante el NodePort 30443.
+`.tools/` contiene ejecutables descargados y `.local/` contiene archivos temporales de construcción. Ambos directorios están ignorados por Git. No se requieren scripts ni dependencias de Python.
 
-El repositorio de infraestructura solo contiene manifiestos y scripts. La imagen de Odoo se construye con el repositorio `PAE-EETAC/SendTrack-Odoo-Addons`. La imagen de Pricing se construye con `PAE-EETAC/SendTrack-Pricing-Service`. Las etiquetas de imagen incluyen el commit que se empaqueta. Odoo y Pricing usan `imagePullPolicy: Never`, por lo que las imágenes se importan en el nodo k3d antes de sincronizar Argo CD.
+## Dependencias
 
-## Arranque completo en Windows
+Se necesitan Docker con motor Linux, Git y los dos repositorios de aplicación como hermanos de este repositorio:
 
-Requisitos previos
+```text
+carpeta-de-trabajo/
+  SendTrack_Portal_Infraestructure/
+  SendTrack-Odoo-Addons/
+  SendTrack-Pricing-Service/
+```
 
-- Docker Desktop con el motor Linux activo.
-- Git y PowerShell.
-- Los repositorios de Pricing, Odoo y este repositorio dentro de la misma carpeta `PAE`.
+Los repositorios pertenecen a `PAE-EETAC`. Si falta alguno:
 
-Desde la raíz de este repositorio ejecuta
+```bash
+git clone git@github.com:PAE-EETAC/SendTrack-Odoo-Addons.git
+git clone git@github.com:PAE-EETAC/SendTrack-Pricing-Service.git
+```
+
+Las etiquetas de imagen en `k8s/odoo/resources.yaml` y `k8s/pricing/resources.yaml` identifican los commits que se empaquetan. Esos commits deben existir en sus respectivos repositorios locales; ejecutar `git fetch origin` allí si faltan. Los scripts validan las fuentes antes de modificar el clúster. La construcción usa archivos del commit mediante `git archive`, no los cambios sin commit del directorio de trabajo.
+
+## Linux: preparación y arranque
+
+Desde la raíz del repositorio:
+
+```bash
+bash scripts/bash/setup.sh
+bash scripts/bash/start.sh
+```
+
+`setup.sh` prepara las herramientas y **no crea el clúster**. Descarga k3d y kubectl si faltan, verifica sus sumas SHA256 y los guarda en `.tools/bin/`. Reutiliza herramientas que ya estén disponibles. En sistemas con apt instala las utilidades que falten (`curl`, `git`, `jq`, `openssl`, `tar`, `coreutils` y certificados). En Ubuntu/Debian también puede instalar Docker mediante `docker.io`. En otras distribuciones debe prepararse Docker con el gestor correspondiente.
+
+La instalación de paquetes puede solicitar sudo. No se debe ejecutar todo el despliegue con sudo. Si el usuario no tiene acceso al daemon Docker, hay que resolver los permisos y volver a iniciar sesión cuando corresponda. El script no modifica grupos; pertenecer al grupo `docker` concede privilegios equivalentes a root. En WSL se utiliza Docker Desktop del anfitrión con la integración WSL habilitada.
+
+Para preparar solo herramientas, sin instalar ni comprobar Docker:
+
+```bash
+bash scripts/bash/setup.sh --tools-only
+```
+
+Los scripts Linux requieren Bash y admiten binarios x86-64 y ARM64. Las imágenes utilizadas también deben admitir la arquitectura del equipo.
+
+## Windows: preparación y arranque
+
+Desde PowerShell, en la raíz del repositorio:
 
 ```powershell
-.\start.ps1
+.\scripts\powershell\setup.ps1
+.\scripts\powershell\start.ps1
 ```
 
-El script descarga `k3d.exe` v5.9.0 si falta y verifica su SHA-256, crea o arranca el clúster, prepara el namespace `sendtrack`, conserva el Secret `odoo-local` si ya existe, instala Argo CD v3.6.7, construye las imágenes desde los commits indicados en los YAML, las importa en k3d, aplica la Application de Argo CD y espera a que quede `Synced` y `Healthy`. Al final ejecuta las pruebas HTTP.
+`setup.ps1` descarga los binarios Windows x86-64 de k3d y kubectl si faltan y verifica SHA256. Si Docker no está disponible, utiliza `winget` para instalar Docker Desktop. Debe completarse su primer arranque con contenedores Linux; puede requerir WSL 2 y un reinicio. Git y PowerShell deben estar disponibles previamente. Después de instalar Docker, abrir otra terminal y repetir setup si es necesario.
 
-El script deja el clúster y los servicios arrancados. Para detener el clúster conservando sus volúmenes usa `k3d cluster stop sendtrack`. Para volver a arrancarlo usa `k3d cluster start sendtrack` y ejecuta `.\start.ps1`.
-
-## Verificación manual
+Si la política de ejecución bloquea scripts, puede habilitarse temporalmente en la terminal actual según las políticas del equipo:
 
 ```powershell
-kubectl --context k3d-sendtrack get pods -n sendtrack
-kubectl --context k3d-sendtrack -n argocd get application sendtrack
-.\test.ps1
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 ```
 
-Las rutas de prueba son `GET /pricing/health`, `POST /pricing/shipment-prices/quotes` y `GET /api/openapi.json`, todas a través de `http://127.0.0.1:8080`.
-
-La interfaz de Argo CD está en `https://127.0.0.1:8443`. La instalación local utiliza el certificado interno de Argo CD, por lo que el navegador mostrará un aviso de certificado. La contraseña inicial se obtiene con
+Para preparar solo k3d y kubectl:
 
 ```powershell
-kubectl --context k3d-sendtrack -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | %{ [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
+.\scripts\powershell\setup.ps1 -ToolsOnly
 ```
 
-El usuario es `admin`.
+## Flujo de despliegue
 
-## Estructura
+`start.sh` y `start.ps1` realizan las mismas operaciones:
 
-- `bootstrap/cluster.yaml` define el clúster k3d.
-- `bootstrap/application.yaml` registra la Application de Argo CD.
-- `bootstrap/argocd-web.yaml` publica el panel de Argo CD.
-- `k8s/` contiene los Deployments, Services, PVC y la configuración declarativa de Kong.
-- `images/odoo.Dockerfile` empaqueta los módulos de Odoo.
-- `scripts/prepare-secret.ps1` crea las credenciales locales de Odoo una sola vez.
-- `scripts/build-images.ps1` empaqueta e importa las imágenes locales.
-- `start.ps1` coordina el arranque completo.
-- `test.ps1` prueba las rutas públicas de Kong.
+1. Verifican herramientas, Docker, repositorios y commits de las imágenes.
+2. Crean o arrancan el clúster desde `bootstrap/k3d/cluster.yaml` y esperan al nodo Ready.
+3. Crean los namespaces `sendtrack` y `argocd` si faltan y preparan el Secret `odoo-local`.
+4. Instalan Argo CD con la versión de `bootstrap/versions.env`, exponen su Service y esperan sus controladores.
+5. Construyen las imágenes de Odoo y Pricing y las importan en k3d.
+6. Aplican la Application y esperan a que Argo CD informe `Synced` y `Healthy`.
+7. Ejecutan el script de pruebas del sistema operativo correspondiente.
 
-## Persistencia y credenciales
+Las imágenes locales mantienen `imagePullPolicy: Never`. El proceso requiere acceso de red para descargar herramientas, imágenes base e instalación de Argo CD. Si el repositorio de infraestructura es privado, Argo CD necesita sus propias credenciales de lectura de Git; el acceso SSH del usuario no se transfiere automáticamente.
 
-Los datos de PostgreSQL y Odoo se guardan en PVC locales. Argo CD tiene configurado `Prune=false,Delete=false` para esos PVC. El Secret `odoo-local` se crea en el clúster y no se guarda en Git. El script de preparación conserva el Secret cuando ya existe.
+Argo CD sigue `main` y `k8s/` del repositorio remoto. Los cambios de manifiestos hechos solo en local no se despliegan con este flujo hasta publicarlos en esa rama. Los scripts no aplican `k8s/` manualmente en paralelo a Argo CD.
 
-El repositorio de backend legado no forma parte de este despliegue. El frontend se conecta al punto de entrada de Kong mediante `API_URL`, y Pricing se consume bajo el prefijo `/pricing`.
+## Gestionar solo el clúster
+
+Estos comandos no construyen imágenes ni despliegan aplicaciones:
+
+| Operación | Bash | PowerShell |
+| --- | --- | --- |
+| Crear o arrancar | `bash scripts/bash/cluster.sh up` | `.\scripts\powershell\cluster.ps1 -Action up` |
+| Consultar estado | `bash scripts/bash/cluster.sh status` | `.\scripts\powershell\cluster.ps1 -Action status` |
+| Parar conservando volúmenes | `bash scripts/bash/cluster.sh stop` | `.\scripts\powershell\cluster.ps1 -Action stop` |
+
+Al arrancar un clúster existente se reanudan sus workloads. No se incluye un comando de borrado ni de reinicialización de credenciales.
+
+## Recursos y red
+
+| Componente | Imagen | DNS interno y puerto | Persistencia |
+| --- | --- | --- | --- |
+| Kong | `kong/kong-gateway:3.14.0.0` | `kong.sendtrack.svc.cluster.local:8000` | ConfigMap de rutas |
+| Odoo | `sendtrack-odoo:2c0c20a` | `odoo.sendtrack.svc.cluster.local:8069` | PVC `odoo-data`, 1 Gi |
+| Pricing | `sendtrack-pricing:0a5b612` | `pricing.sendtrack.svc.cluster.local:8000` | — |
+| PostgreSQL | `postgres:15` | `postgres.sendtrack.svc.cluster.local:5432` | PVC `postgres-data`, 2 Gi |
+
+Los cuatro Deployments solicitan una réplica y un contenedor por pod. Odoo y PostgreSQL utilizan la estrategia `Recreate`. Las readinessProbes comprueban `/api/openapi.json`, `/health`, `/status/ready` y `pg_isready`, según el componente. Las IP de los Services y pods las asigna Kubernetes; no están fijadas en los YAML.
+
+Kustomize genera la configuración DB-less de Kong y actualiza la referencia del ConfigMap con su hash. Kong conserva `/api` al enviar las rutas configuradas a Odoo y elimina `/pricing` al enviar peticiones a Pricing. No se publica toda la interfaz de Odoo. Las rutas de Odoo permiten CORS desde `http://localhost:5000` y `http://127.0.0.1:5000`.
+
+| Entrada local | Destino |
+| --- | --- |
+| `http://127.0.0.1:8080` | Kong, NodePort 30080 → puerto 8000 |
+| `https://127.0.0.1:8443` | Argo CD, NodePort 30443 → servidor 8080 |
+| `127.0.0.1:6550` | API Kubernetes |
+
+El clúster tiene un único servidor K3s y desactiva Traefik, ServiceLB y metrics-server. No cambia automáticamente el contexto activo de kubectl. Los scripts pasan `--context k3d-sendtrack` explícitamente.
+
+## Secret y datos persistentes
+
+Los scripts `prepare-secret` conservan `odoo-local` si existe. En la primera ejecución generan tres valores aleatorios independientes de 32 bytes: contraseña de PostgreSQL, contraseña de administración de Odoo y secreto JWT. El Secret contiene las claves `db-password` y `odoo.conf`. No se guarda en Git ni se imprimen las credenciales.
+
+El Dockerfile de Odoo copia `sendtrack_api` y `logistics_companies` desde su repositorio. Odoo inicializa ambos módulos en la base `odoo` y comparte la contraseña de conexión con PostgreSQL. Los datos se guardan en PVC locales; las opciones `Prune=false,Delete=false` evitan su eliminación por las operaciones correspondientes de Argo CD. Esto no sustituye una copia de seguridad ni protege frente al borrado del clúster.
+
+## Pruebas del despliegue
+
+```bash
+bash tests/bash/test.sh
+```
+
+```powershell
+.\tests\powershell\test.ps1
+```
+
+Ambos scripts comprueban:
+
+- Nodo Ready, cuatro Deployments disponibles y sus pods preparados.
+- EndpointSlices con destinos preparados para cada Service.
+- Los dos PVC enlazados (`Bound`) y la Application de Argo CD `Synced` y `Healthy`.
+- Resolución del Service PostgreSQL, conexión TCP y consulta autenticada `SELECT 1` desde el contenedor PostgreSQL.
+- Peticiones desde el equipo a Kong y su reenvío interno a Pricing y Odoo: salud, cálculo de un precio y documento OpenAPI válido.
+
+La petición y el precio esperado se comparten en `tests/fixtures/quote.json`. Ante un fallo los scripts terminan con código distinto de cero y muestran recursos y eventos, sin leer Secrets. No crean pods de diagnóstico ni modifican recursos; ejecutan una consulta SQL de lectura y una petición de cálculo de precio. No comprueban todos los procesos de negocio ni la interfaz web de Argo CD.
+
+Para otro punto de entrada:
+
+```bash
+bash tests/bash/test.sh http://127.0.0.1:8080
+```
+
+```powershell
+.\tests\powershell\test.ps1 -BaseUrl http://127.0.0.1:8080 -TimeoutSeconds 180
+```
+
+## Validación sin infraestructura
+
+`tests/offline/` ejecuta los scripts contra comandos simulados en una copia temporal. Comprueba arranque, parada, construcción, conservación de credenciales, pruebas positivas y errores de conectividad. No utiliza el Docker ni el Kubernetes reales. Requiere Bash, jq, OpenSSL, tar, zip y las utilidades GNU habituales; si dispone de `pwsh`, comprueba también PowerShell.
+
+```bash
+bash tests/offline/check.sh
+```
+
+Para validar solo la composición de recursos, sin contactar con el clúster:
+
+```bash
+kubectl kustomize k8s/
+```
+
+## Diagrama
+
+![Servicios SendTrack en Kubernetes](docs/diagrams/servicios.png)
+
+[SVG editable](docs/diagrams/servicios.svg) · [Fuente Mermaid](docs/diagrams/servicios.mmd).
+
+El diagrama representa el despliegue previsto. Las IP internas de aplicación se indican como pendientes cuando los recursos aún no existen. El DNS de cada Service es la referencia utilizada por las aplicaciones; sus IP y las de los pods pueden cambiar entre despliegues. No incluye Argo CD ni componentes internos de Kubernetes.
+
+## Alcance
+
+Entorno local de un único nodo, sin alta disponibilidad ni copias de seguridad automatizadas. El frontend, Kafka y el backend Receiver no forman parte de esta composición. Las imágenes se construyen localmente; no hay publicación en un registro remoto ni pipeline de GitHub Actions. Los manifiestos no establecen reservas o límites de CPU/memoria.

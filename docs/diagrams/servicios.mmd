@@ -1,0 +1,13 @@
+flowchart TB
+    entrada["Entrada local<br/>127.0.0.1:8080 → NodePort 30080"]
+    subgraph cluster["Kubernetes · namespace sendtrack · 1 nodo K3s"]
+        kong["Kong · gateway<br/>kong.sendtrack.svc.cluster.local:8000<br/>IP Service y Pod: por asignar"]
+        odoo["Odoo · API SendTrack<br/>odoo.sendtrack.svc.cluster.local:8069<br/>IP Service y Pod: por asignar"]
+        pricing["Pricing · cálculo de precios<br/>pricing.sendtrack.svc.cluster.local:8000<br/>IP Service y Pod: por asignar"]
+        postgres[("PostgreSQL · base de datos<br/>postgres.sendtrack.svc.cluster.local:5432<br/>IP Service y Pod: por asignar")]
+        kong -->|"HTTP /api/... · TCP 8069"| odoo
+        kong -->|"HTTP /pricing/... · TCP 8000"| pricing
+        odoo -->|"PostgreSQL · TCP 5432"| postgres
+    end
+    entrada --> kong
+    nota["IP del nodo observada: 172.25.0.2, 17/12/2026; puede cambiar.<br/>Los recursos de aplicación todavía no están desplegados.<br/>Kong y PostgreSQL se incluyen como soporte de las aplicaciones."]
