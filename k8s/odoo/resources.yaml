@@ -26,7 +26,7 @@ spec:
     spec:
       containers:
         - name: odoo
-          image: sendtrack-odoo:2c0c20a
+          image: sendtrack-odoo:3436882
           imagePullPolicy: Never
           args: ["-d", "odoo", "-i", "sendtrack_api,logistics_companies"]
           ports:
