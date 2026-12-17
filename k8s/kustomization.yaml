@@ -5,6 +5,9 @@ resources:
   - postgres/resources.yaml
   - odoo/resources.yaml
   - pricing/resources.yaml
+  - redis/resources.yaml
+  - tracking/resources.yaml
+  - tracking/secret.yaml
   - kong/resources.yaml
 configMapGenerator:
   - name: kong-routes

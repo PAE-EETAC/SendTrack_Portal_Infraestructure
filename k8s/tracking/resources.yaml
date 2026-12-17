@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracking
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: tracking}
+  template:
+    metadata:
+      labels: {app: tracking}
+    spec:
+      containers:
+        - name: tracking
+          image: sendtrack-tracking:872db76
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          env:
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: TRACKING_DEMO_KEY
+              valueFrom:
+                secretKeyRef: {name: tracking-demo, key: demo-key}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracking
+spec:
+  selector: {app: tracking}
+  ports:
+    - port: 8000

@@ -2,9 +2,8 @@
 Assert-Tools -Names @('git', 'docker', 'k3d', 'kubectl')
 Assert-Docker
 # Comprobar los repositorios y commits antes de modificar el cluster.
-$repos = @{pricing = 'SendTrack-Pricing-Service'; odoo = 'SendTrack-Odoo-Addons'}
-foreach ($service in 'pricing', 'odoo') {
-    $repo = Join-Path (Split-Path $RepoRoot) $repos[$service]
+foreach ($service in 'pricing', 'odoo', 'tracking') {
+    $repo = Get-ServiceRepository $service
     $commit = (Get-ServiceImage $service).Split(':')[-1]
     Invoke-CheckedCommand git -C $repo cat-file -e "${commit}^{commit}"
 }

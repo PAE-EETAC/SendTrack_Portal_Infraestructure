@@ -8,7 +8,7 @@ mkdir -p "$REPO_ROOT/.local/src"
 work=$(mktemp -d "$REPO_ROOT/.local/src/build.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 images=()
-for service in pricing odoo; do
+for service in pricing odoo tracking; do
     repo=$(service_repo "$service")
     image=$(service_image "$service")
     context="$work/$service"

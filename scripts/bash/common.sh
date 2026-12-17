@@ -33,13 +33,14 @@ service_repo() {
     case "$1" in
         odoo) printf '%s/SendTrack-Odoo-Addons\n' "$(dirname "$REPO_ROOT")" ;;
         pricing) printf '%s/SendTrack-Pricing-Service\n' "$(dirname "$REPO_ROOT")" ;;
+        tracking) printf '%s/SendTrack_Redis\n' "$(dirname "$REPO_ROOT")" ;;
         *) fail "Servicio desconocido: $1" ;;
     esac
 }
 validate_sources() {
     local service repo image
     require_tools git
-    for service in pricing odoo; do
+    for service in pricing odoo tracking; do
         repo=$(service_repo "$service")
         image=$(service_image "$service")
         [[ -d "$repo/.git" || -f "$repo/.git" ]] || fail "Falta el repositorio $repo."

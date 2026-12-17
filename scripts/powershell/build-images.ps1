@@ -1,9 +1,9 @@
 . "$PSScriptRoot/common.ps1"
 Assert-Tools -Names @('git', 'docker', 'k3d')
-$repos = @{pricing = 'SendTrack-Pricing-Service'; odoo = 'SendTrack-Odoo-Addons'}
+$services = @('pricing', 'odoo', 'tracking')
 # Validar todas las fuentes antes de empezar a construir.
-foreach ($service in 'pricing', 'odoo') {
-    $repo = Join-Path (Split-Path $RepoRoot) $repos[$service]
+foreach ($service in $services) {
+    $repo = Get-ServiceRepository $service
     $image = Get-ServiceImage $service
     $commit = $image.Split(':')[-1]
     Invoke-CheckedCommand git -C $repo cat-file -e "${commit}^{commit}"
@@ -11,8 +11,8 @@ foreach ($service in 'pricing', 'odoo') {
 $images = @()
 $src = Join-Path $RepoRoot '.local/src'
 New-Item -ItemType Directory -Force -Path $src | Out-Null
-foreach ($service in 'pricing', 'odoo') {
-    $repo = Join-Path (Split-Path $RepoRoot) $repos[$service]
+foreach ($service in $services) {
+    $repo = Get-ServiceRepository $service
     $image = Get-ServiceImage $service
     $commit = $image.Split(':')[-1]
     $work = Join-Path $src ([Guid]::NewGuid().ToString())

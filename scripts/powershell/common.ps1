@@ -48,3 +48,14 @@ function Get-ServiceImage {
     if ($match.Count -ne 1) { throw "Falta una imagen con commit para $Service en $path." }
     return $match[0].Matches[0].Groups[1].Value
 }
+
+function Get-ServiceRepository {
+    param([string]$Service)
+    $repositories = @{
+        odoo = 'SendTrack-Odoo-Addons'
+        pricing = 'SendTrack-Pricing-Service'
+        tracking = 'SendTrack_Redis'
+    }
+    if (-not $repositories.ContainsKey($Service)) { throw "Servicio desconocido: $Service." }
+    return Join-Path (Split-Path $RepoRoot) $repositories[$Service]
+}
